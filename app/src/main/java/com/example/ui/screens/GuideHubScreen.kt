@@ -17,9 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material3.Card
@@ -51,7 +51,7 @@ private enum class GuideSection(val labelTr: String, val icon: ImageVector) {
     QIBLA("Kıble", Icons.Rounded.Explore),
     ILMIHAL("İlmihal", Icons.AutoMirrored.Rounded.MenuBook),
     KAZA("Kaza", Icons.Rounded.FormatListNumbered),
-    RELIGIOUS_DAYS("Dinî Günler", Icons.Rounded.EventNote),
+    RELIGIOUS_DAYS("Dinî Günler", Icons.AutoMirrored.Rounded.EventNote),
 }
 
 @Composable
@@ -224,7 +224,7 @@ private fun ReligiousDaysGuideView(uiState: GuideUiState) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.EventNote,
+                        imageVector = Icons.AutoMirrored.Rounded.EventNote,
                         contentDescription = null,
                         tint = colorScheme.primary,
                     )

@@ -63,7 +63,14 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.jvmArgs("-Duser.language=en", "-Duser.country=US")
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
