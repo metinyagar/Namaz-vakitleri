@@ -49,6 +49,21 @@ jobs:
       - name: Android birim testlerini çalıştır
         run: ./gradlew testDebugUnitTest --no-daemon
 
+      - name: Debug keystore hazırla
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storetype PKCS12 \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug, O=Android, C=US"
+          fi
+
       - name: Debug APK derle
         run: ./gradlew assembleDebug --no-daemon
 

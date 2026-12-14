@@ -117,6 +117,9 @@ python -m unittest discover -s data-pipeline/tests -v
 
 **Debug APK:**
 ```bash
+# İlk derlemede proje kökünde debug.keystore yoksa oluşturun:
+keytool -genkeypair -v -keystore debug.keystore -storetype PKCS12 -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug, O=Android, C=US"
+
 ./gradlew assembleDebug
 # Çıktı: app/build/outputs/apk/debug/app-debug.apk
 ```
