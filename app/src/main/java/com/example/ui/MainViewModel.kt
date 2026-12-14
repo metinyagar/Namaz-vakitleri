@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.local.ThemeMode
 import com.example.data.local.ThemePalette
 import com.example.data.local.TurkishTextNormalizer
@@ -14,9 +15,19 @@ import com.example.data.local.entity.EidTimeEntity
 import com.example.data.local.entity.ReligiousDayEntity
 import com.example.data.repository.PrayerTimesRepository
 import com.example.data.repository.SyncOutcome
+import com.example.domain.KerahatCalculator
+import com.example.domain.KerahatSnapshot
 import com.example.domain.PrayerCountdownCalculator
 import com.example.domain.PrayerCountdownSnapshot
 import com.example.domain.model.DataSourceType
+import com.example.update.AppReleaseInfo
+import com.example.update.AppUpdateCheckResult
+import com.example.update.AppUpdateParser
+import com.example.update.AppUpdateRepository
+import com.example.weather.CityWeatherSnapshot
+import com.example.weather.WeatherFetchResult
+import com.example.weather.WeatherRepository
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -25,16 +36,38 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+sealed interface WeatherUiState {
+    data object Idle : WeatherUiState
+    data object Loading : WeatherUiState
+    data class Success(val weather: CityWeatherSnapshot) : WeatherUiState
+    data class Error(val message: String) : WeatherUiState
+}
+
+sealed interface AppUpdateUiState {
+    data object Idle : AppUpdateUiState
+    data object Checking : AppUpdateUiState
+    data class UpToDate(val currentVersion: String) : AppUpdateUiState
+    data class UpdateAvailable(val release: AppReleaseInfo) : AppUpdateUiState
+    data class Downloading(val release: AppReleaseInfo, val progressPercent: Int) : AppUpdateUiState
+    data class ReadyToInstall(val release: AppReleaseInfo, val apkFile: File) : AppUpdateUiState
+    data class Error(
+        val message: String,
+        val fallbackUrl: String = AppUpdateParser.GITHUB_RELEASES_WEB_URL,
+    ) : AppUpdateUiState
+}
 
 data class MainUiState(
     val isLoading: Boolean = true,
@@ -45,6 +78,10 @@ data class MainUiState(
     val citySearchQuery: String = "",
     val todayEntity: DailyPrayerTimeEntity? = null,
     val countdown: PrayerCountdownSnapshot? = null,
+    val kerahat: KerahatSnapshot? = null,
+    val weatherState: WeatherUiState = WeatherUiState.Idle,
+    val appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
+    val updateBannerDismissed: Boolean = false,
     val dataSourceType: DataSourceType = DataSourceType.OFFLINE_ADHAN_FALLBACK,
     val lastUpdatedLabel: String = "",
     val selectedMonth: YearMonth = YearMonth.now(),
@@ -60,6 +97,8 @@ data class MainUiState(
 class MainViewModel(
     private val repository: PrayerTimesRepository,
     private val preferences: UserPreferencesRepository,
+    private val weatherRepository: WeatherRepository? = null,
+    private val appUpdateRepository: AppUpdateRepository? = null,
 ) : ViewModel() {
 
     private val nowTicker = MutableStateFlow(LocalDateTime.now())
@@ -67,7 +106,12 @@ class MainViewModel(
     private val searchQueryFlow = MutableStateFlow("")
     private val isRefreshingFlow = MutableStateFlow(false)
     private val showConsentFlow = MutableStateFlow(false)
+    private val weatherStateFlow = MutableStateFlow<WeatherUiState>(WeatherUiState.Idle)
+    private val appUpdateStateFlow = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    private val updateBannerDismissedFlow = MutableStateFlow(false)
     private val statusMessageFlow = MutableStateFlow<String?>(null)
+    private var weatherJob: Job? = null
+    private var updateJob: Job? = null
 
     private val turkishLocale: Locale = Locale.forLanguageTag("tr-TR")
     private val updatedFormatter: DateTimeFormatter =
@@ -142,14 +186,24 @@ class MainViewModel(
         AuxSlice(settings, filtered, query, refreshing, consent)
     }
 
+    private val updateSliceFlow = combine(
+        appUpdateStateFlow,
+        updateBannerDismissedFlow,
+        ::Pair,
+    )
+
     val uiState: StateFlow<MainUiState> = combine(
         primaryDataFlow,
         calendarDataFlow,
         auxStateFlow,
+        combine(weatherStateFlow, updateSliceFlow, ::Pair),
         statusMessageFlow,
-    ) { primary, calendar, aux, statusMessage ->
+    ) { primary, calendar, aux, weatherAndUpdate, statusMessage ->
         val countdown = primary.today?.let { today ->
             PrayerCountdownCalculator.calculate(today, primary.tomorrow, primary.now)
+        }
+        val kerahat = primary.today?.let { today ->
+            KerahatCalculator.calculate(today, primary.now)
         }
         val sourceType = primary.today?.sourceKey?.let { DataSourceType.fromKey(it) }
             ?: DataSourceType.OFFLINE_ADHAN_FALLBACK
@@ -164,6 +218,10 @@ class MainViewModel(
             citySearchQuery = aux.searchQuery,
             todayEntity = primary.today,
             countdown = countdown,
+            kerahat = kerahat,
+            weatherState = weatherAndUpdate.first,
+            appUpdateState = weatherAndUpdate.second.first,
+            updateBannerDismissed = weatherAndUpdate.second.second,
             dataSourceType = sourceType,
             lastUpdatedLabel = updatedLabel,
             selectedMonth = calendar.month,
@@ -183,6 +241,18 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             repository.initializeIfNeeded()
+        }
+        viewModelScope.launch {
+            checkForUpdatesInternal(silent = true)
+        }
+        viewModelScope.launch {
+            repository.selectedCityFlow
+                .distinctUntilChangedBy { it?.cityId }
+                .collect { city ->
+                    if (city != null) {
+                        fetchWeatherForCity(city, forceRefresh = false)
+                    }
+                }
         }
         viewModelScope.launch {
             while (isActive) {
@@ -226,8 +296,32 @@ class MainViewModel(
     fun onRefreshRequested() {
         viewModelScope.launch {
             isRefreshingFlow.value = true
+            uiState.value.selectedCity?.let { fetchWeatherForCity(it, forceRefresh = true) }
             handleSyncOutcome(repository.refreshActiveCity(selectedMonthFlow.value.year))
             isRefreshingFlow.value = false
+        }
+    }
+
+    fun onRefreshWeatherRequested() {
+        val city = uiState.value.selectedCity ?: return
+        fetchWeatherForCity(city, forceRefresh = true)
+    }
+
+    private fun fetchWeatherForCity(city: CityEntity, forceRefresh: Boolean) {
+        val repo = weatherRepository ?: return
+        val lat = city.latitude ?: return
+        val lon = city.longitude ?: return
+        weatherJob?.cancel()
+        weatherJob = viewModelScope.launch {
+            weatherStateFlow.value = WeatherUiState.Loading
+            when (val result = repo.getWeatherForCity(city.cityId, city.cityName, lat, lon, forceRefresh)) {
+                is WeatherFetchResult.Success -> {
+                    weatherStateFlow.value = WeatherUiState.Success(result.snapshot)
+                }
+                is WeatherFetchResult.Error -> {
+                    weatherStateFlow.value = WeatherUiState.Error(result.message)
+                }
+            }
         }
     }
 
@@ -283,6 +377,82 @@ class MainViewModel(
         statusMessageFlow.value = message
     }
 
+    fun onCheckForUpdates() {
+        updateBannerDismissedFlow.value = false
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            checkForUpdatesInternal(silent = false)
+        }
+    }
+
+    fun onDownloadUpdate(cacheDir: File, onReadyToInstall: (File) -> Unit) {
+        val release = when (val current = appUpdateStateFlow.value) {
+            is AppUpdateUiState.UpdateAvailable -> current.release
+            is AppUpdateUiState.ReadyToInstall -> {
+                onReadyToInstall(current.apkFile)
+                return
+            }
+            else -> return
+        }
+        val downloadUrl = release.apkDownloadUrl
+        val fileName = release.apkFileName ?: "namaz-vakti-${release.tagName}.apk"
+        if (downloadUrl.isNullOrBlank()) {
+            appUpdateStateFlow.value = AppUpdateUiState.Error(
+                message = "Bu sürümde doğrudan APK dosyası bulunamadı; GitHub sayfasından indirebilirsiniz.",
+                fallbackUrl = release.htmlUrl,
+            )
+            return
+        }
+        val repo = appUpdateRepository ?: return
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            appUpdateStateFlow.value = AppUpdateUiState.Downloading(release, 0)
+            val result = repo.downloadApk(
+                downloadUrl = downloadUrl,
+                fileName = fileName,
+                cacheDir = cacheDir,
+                onProgress = { pct ->
+                    appUpdateStateFlow.value = AppUpdateUiState.Downloading(release, pct)
+                },
+            )
+            result.onSuccess { file ->
+                appUpdateStateFlow.value = AppUpdateUiState.ReadyToInstall(release, file)
+                onReadyToInstall(file)
+            }.onFailure { err ->
+                appUpdateStateFlow.value = AppUpdateUiState.Error(
+                    message = err.message ?: "APK indirilemedi; tekrar deneyin veya GitHub sayfasını açın.",
+                    fallbackUrl = release.htmlUrl,
+                )
+            }
+        }
+    }
+
+    fun onDismissUpdateBanner() {
+        updateBannerDismissedFlow.value = true
+    }
+
+    private suspend fun checkForUpdatesInternal(silent: Boolean) {
+        val repo = appUpdateRepository ?: return
+        if (!silent) {
+            appUpdateStateFlow.value = AppUpdateUiState.Checking
+        }
+        when (val res = repo.checkForUpdate(BuildConfig.VERSION_NAME)) {
+            is AppUpdateCheckResult.UpdateAvailable -> {
+                appUpdateStateFlow.value = AppUpdateUiState.UpdateAvailable(res.release)
+            }
+            is AppUpdateCheckResult.UpToDate -> {
+                if (!silent) {
+                    appUpdateStateFlow.value = AppUpdateUiState.UpToDate(res.currentVersion)
+                }
+            }
+            is AppUpdateCheckResult.Error -> {
+                if (!silent) {
+                    appUpdateStateFlow.value = AppUpdateUiState.Error(res.message)
+                }
+            }
+        }
+    }
+
     fun onClearStatusMessage() {
         statusMessageFlow.value = null
     }
@@ -330,10 +500,12 @@ class MainViewModel(
     class Factory(
         private val repository: PrayerTimesRepository,
         private val preferences: UserPreferencesRepository,
+        private val weatherRepository: WeatherRepository? = null,
+        private val appUpdateRepository: AppUpdateRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository, preferences) as T
+            return MainViewModel(repository, preferences, weatherRepository, appUpdateRepository) as T
         }
     }
 }

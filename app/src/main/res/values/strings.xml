@@ -9,6 +9,10 @@
     <string name="qibla_calibration_warning">Pusula kalibrasyonu gerekli — telefonunuzu havada 8 şeklinde hareket ettirin.</string>
     <string name="qibla_no_sensor_message">Bu cihazda pusula sensörü bulunamadı. Kâbe yönünü aşağıdaki gerçek kuzey açısından takip edebilirsiniz.</string>
     <string name="qibla_aligned_label">Kıble yönüne hizalandınız</string>
+    <string name="mosques_title">Yakındaki Camiler</string>
+    <string name="mosques_subtitle">Konumunuza veya seçili şehre göre en yakın cami ve mescitleri bulun</string>
+    <string name="mosques_find_gps_cta">Konumumla Camileri Bul</string>
+    <string name="mosques_privacy_note">Konumunuz yalnızca OpenStreetMap üzerinden yakındaki camileri sorgulamak için kullanılır; hiçbir sunucuda saklanmaz.</string>
     <string name="ilmihal_copyright_notice">Diyanet ve TDV ilmihalleri telif korumalıdır. Yazılı izin gelene kadar her başlık doğrudan resmî Diyanet PDF veya e-kitap kaynağını açar. İzinli JSON paketi yüklendiğinde çevrimdışı okuma otomatik açılır.</string>
     <string name="ilmihal_import_pack_cta">İzinli Çevrimdışı Paket Yükle (JSON)</string>
     <string name="ilmihal_search_placeholder">Başlık veya içerikte ara…</string>
@@ -21,6 +25,8 @@
     <string name="alarm_test_title">Güvenilirlik Testi</string>
     <string name="alarm_test_desc">Kilitli ekranda sesi, kademeli artışı ve ertelemeyi gerçek AlarmManager ile test edin</string>
     <string name="alarm_test_cta">1 dk Test</string>
+    <string name="alarm_test_cancel_cta">Testi İptal Et</string>
+    <string name="alarm_stop_cta">Alarmı Kapat</string>
     <string name="alarm_friday_title">Cuma Namazı Hatırlatması</string>
 
     <string name="estimated_warning_title">Çevrimdışı geçici vakit — Diyanet verisi bekleniyor</string>

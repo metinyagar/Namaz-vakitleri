@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -49,6 +50,7 @@ import com.example.ui.IbadetUiState
 
 private enum class GuideSection(val labelTr: String, val icon: ImageVector) {
     QIBLA("Kıble", Icons.Rounded.Explore),
+    NEARBY_MOSQUES("Yakındaki Camiler", Icons.Rounded.Mosque),
     ILMIHAL("İlmihal", Icons.AutoMirrored.Rounded.MenuBook),
     KAZA("Kaza", Icons.Rounded.FormatListNumbered),
     RELIGIOUS_DAYS("Dinî Günler", Icons.AutoMirrored.Rounded.EventNote),
@@ -65,6 +67,11 @@ fun GuideHubScreen(
     onOpenReader: (String) -> Unit,
     onCloseReader: () -> Unit,
     onImportPackJson: (String) -> Unit,
+    onSelectMosqueRadius: (Int) -> Unit,
+    onSearchNearbyMosques: (Double, Double, String) -> Unit,
+    onSearchMosquesInCity: () -> Unit,
+    onRetryMosqueSearch: () -> Unit,
+    onMosqueLocationMessage: (String) -> Unit,
     onAdjustKaza: (KazaPrayerType, Int) -> Unit,
     onSetDirectKaza: (KazaPrayerType, Int) -> Unit,
     onAddBulkKaza: (Int, Int, Int) -> Unit,
@@ -123,6 +130,16 @@ fun GuideHubScreen(
                 when (selectedSection) {
                     GuideSection.QIBLA -> QiblaCompassView(
                         selectedCity = uiState.selectedCity,
+                    )
+                    GuideSection.NEARBY_MOSQUES -> NearbyMosquesView(
+                        state = uiState.nearbyMosquesState,
+                        radiusMeters = uiState.mosqueRadiusMeters,
+                        selectedCity = uiState.selectedCity,
+                        onSelectRadius = onSelectMosqueRadius,
+                        onSearchByCoordinates = onSearchNearbyMosques,
+                        onSearchInSelectedCity = onSearchMosquesInCity,
+                        onRetryLastSearch = onRetryMosqueSearch,
+                        onLocationMessage = onMosqueLocationMessage,
                     )
                     GuideSection.ILMIHAL -> IlmihalView(
                         uiState = uiState,

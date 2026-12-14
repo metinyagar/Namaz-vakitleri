@@ -3,9 +3,11 @@ package com.example.ui.screens
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,21 +33,26 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,12 +66,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.ThemeMode
 import com.example.data.local.ThemePalette
+import com.example.ui.AppUpdateUiState
 import com.example.ui.MainUiState
 import com.example.ui.components.ThemeModeSelectorRow
 import com.example.ui.components.ThemePaletteGrid
+import com.example.update.ApkInstaller
+import com.example.update.AppUpdateParser
+import java.io.File
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -80,6 +93,9 @@ fun CitiesAndSettingsScreen(
     onThemeModeChanged: (ThemeMode) -> Unit,
     onThemePaletteChanged: (ThemePalette) -> Unit,
     onLargeFontToggled: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: (File, (File) -> Unit) -> Unit = { _, _ -> },
+    onStatusMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -247,6 +263,41 @@ fun CitiesAndSettingsScreen(
                         }
                     }
                 }
+            }
+
+            // 2b. In-App GitHub Release Self-Updater
+            item(key = "app_update_card") {
+                AppUpdateCard(
+                    updateState = uiState.appUpdateState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadAndInstall = {
+                        onDownloadUpdate(context.cacheDir) { apkFile ->
+                            if (ApkInstaller.canInstallPackages(context)) {
+                                if (!ApkInstaller.launchApkInstall(context, apkFile)) {
+                                    onStatusMessage("APK kurulum ekranı açılamadı.")
+                                }
+                            } else {
+                                onStatusMessage("Kurulum için 'Bu kaynaktan uygulamalara izin ver' ayarını açın.")
+                                ApkInstaller.openInstallPermissionSettings(context)
+                            }
+                        }
+                    },
+                    onInstallFile = { apkFile ->
+                        if (ApkInstaller.canInstallPackages(context)) {
+                            if (!ApkInstaller.launchApkInstall(context, apkFile)) {
+                                onStatusMessage("APK kurulum ekranı açılamadı.")
+                            }
+                        } else {
+                            onStatusMessage("Kurulum için 'Bu kaynaktan uygulamalara izin ver' ayarını açın.")
+                            ApkInstaller.openInstallPermissionSettings(context)
+                        }
+                    },
+                    onOpenGitHubUrl = { url ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                    },
+                )
             }
 
             // 3. Appearance & Accessibility
@@ -435,4 +486,206 @@ private fun resolveCoarseLocationOnDevice(
         }
     }
     onError("Cihazda kayıtlı konum bulunamadı; konum servisini açın veya listeden şehir seçin.")
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppUpdateCard(
+    updateState: AppUpdateUiState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstall: () -> Unit,
+    onInstallFile: (File) -> Unit,
+    onOpenGitHubUrl: (String) -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
+        border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.35f)),
+        modifier = Modifier.testTag("app_update_card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = colorScheme.primary,
+                )
+                Column {
+                    Text(
+                        text = "Uygulama Güncellemesi (GitHub)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Mevcut sürüm: v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            when (updateState) {
+                AppUpdateUiState.Idle -> {
+                    Text(
+                        text = "Yeni sürüm ve APK güncellemelerini doğrudan GitHub Releases üzerinden denetleyin.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("check_update_button"),
+                    ) {
+                        Text("Güncellemeleri Denetle")
+                    }
+                }
+
+                AppUpdateUiState.Checking -> {
+                    Text(
+                        text = "GitHub sürümü kontrol ediliyor…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.primary,
+                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                is AppUpdateUiState.UpToDate -> {
+                    Text(
+                        text = "Uygulamanız güncel (v${updateState.currentVersion}).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.tertiary,
+                    )
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("check_update_button"),
+                    ) {
+                        Text("Tekrar Denetle")
+                    }
+                }
+
+                is AppUpdateUiState.UpdateAvailable -> {
+                    val release = updateState.release
+                    Text(
+                        text = "Yeni sürüm mevcut: ${release.tagName}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.primary,
+                    )
+                    if (release.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = release.releaseNotes.take(240),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (release.apkSizeBytes > 0L) {
+                        val sizeMb = String.format(
+                            Locale.forLanguageTag("tr-TR"),
+                            "%.1f MB",
+                            release.apkSizeBytes / (1024.0 * 1024.0),
+                        )
+                        Text(
+                            text = "APK boyutu: $sizeMb",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Button(
+                            onClick = onDownloadAndInstall,
+                            modifier = Modifier.testTag("download_install_update_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .size(18.dp),
+                            )
+                            Text("İndir ve Kur")
+                        }
+                        TextButton(onClick = { onOpenGitHubUrl(release.htmlUrl) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(end = 4.dp)
+                                    .size(16.dp),
+                            )
+                            Text("GitHub'da Aç")
+                        }
+                    }
+                }
+
+                is AppUpdateUiState.Downloading -> {
+                    Text(
+                        text = "${updateState.release.tagName} indiriliyor… %${updateState.progressPercent}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.primary,
+                    )
+                    LinearProgressIndicator(
+                        progress = { (updateState.progressPercent / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                is AppUpdateUiState.ReadyToInstall -> {
+                    Text(
+                        text = "${updateState.release.tagName} APK indirildi. Kurulumu başlatabilirsiniz.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.primary,
+                    )
+                    Button(
+                        onClick = { onInstallFile(updateState.apkFile) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("install_downloaded_apk_button"),
+                    ) {
+                        Text("Kurulumu Başlat")
+                    }
+                }
+
+                is AppUpdateUiState.Error -> {
+                    Text(
+                        text = updateState.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.error,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier.testTag("check_update_button"),
+                        ) {
+                            Text("Tekrar Dene")
+                        }
+                        TextButton(
+                            onClick = {
+                                onOpenGitHubUrl(
+                                    updateState.fallbackUrl.ifBlank { AppUpdateParser.GITHUB_RELEASES_WEB_URL },
+                                )
+                            },
+                        ) {
+                            Text("GitHub Releases")
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

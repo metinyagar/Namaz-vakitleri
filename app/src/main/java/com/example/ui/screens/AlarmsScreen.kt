@@ -32,16 +32,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AlarmOff
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,7 +62,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,15 +77,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.alarm.ActiveAlarmPlayback
 import com.example.alarm.AlarmHealthSnapshot
 import com.example.alarm.AlarmScheduleCalculator
 import com.example.alarm.AlarmSoundSource
 import com.example.alarm.AlarmType
 import com.example.alarm.FridayReminderRule
+import com.example.alarm.PendingTestAlarm
 import com.example.alarm.PrayerAlarmRule
 import com.example.domain.PrayerSlot
 import com.example.ui.AlarmUiState
 import java.time.DayOfWeek
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +98,10 @@ fun AlarmsScreen(
     onSavePrayerRule: (PrayerAlarmRule) -> Unit,
     onUpdateFridayReminder: (FridayReminderRule) -> Unit,
     onTestAlarmOneMinute: () -> Unit,
+    onCancelTestAlarm: () -> Unit,
+    onDismissActiveAlarm: () -> Unit,
+    onSnoozeActiveAlarm: () -> Unit,
+    onSyncPendingTestAlarm: () -> Unit = {},
     onOpenAlarmHealth: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -119,45 +132,15 @@ fun AlarmsScreen(
 
             // 2. 1-Minute Test Alarm Card
             item(key = "test_alarm_card") {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
-                    border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.35f)),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.alarm_test_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.alarm_test_desc),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Button(
-                            onClick = onTestAlarmOneMinute,
-                            modifier = Modifier.testTag("test_alarm_1min_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Timer,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .size(18.dp),
-                            )
-                            Text(stringResource(R.string.alarm_test_cta))
-                        }
-                    }
-                }
+                TestAlarmCard(
+                    pendingTestAlarm = uiState.pendingTestAlarm,
+                    activeAlarm = uiState.activeAlarm,
+                    onStartTest = onTestAlarmOneMinute,
+                    onCancelTest = onCancelTestAlarm,
+                    onDismissActive = onDismissActiveAlarm,
+                    onSnoozeActive = onSnoozeActiveAlarm,
+                    onSyncPending = onSyncPendingTestAlarm,
+                )
             }
 
             // 3. Per-Prayer Alarm Rules (6 slots)
@@ -199,6 +182,193 @@ fun AlarmsScreen(
                     editingSlot = null
                 },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TestAlarmCard(
+    pendingTestAlarm: PendingTestAlarm?,
+    activeAlarm: ActiveAlarmPlayback?,
+    onStartTest: () -> Unit,
+    onCancelTest: () -> Unit,
+    onDismissActive: () -> Unit,
+    onSnoozeActive: () -> Unit,
+    onSyncPending: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    var nowMillis by remember(pendingTestAlarm?.triggerAtMillis) {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
+
+    LaunchedEffect(pendingTestAlarm?.triggerAtMillis) {
+        val target = pendingTestAlarm?.triggerAtMillis ?: return@LaunchedEffect
+        while (true) {
+            val current = System.currentTimeMillis()
+            nowMillis = current
+            if (current > target + 3_000L) {
+                onSyncPending()
+                break
+            }
+            delay(1_000L)
+        }
+    }
+
+    val containerColor = when {
+        activeAlarm != null -> colorScheme.errorContainer.copy(alpha = 0.45f)
+        pendingTestAlarm != null -> colorScheme.primaryContainer.copy(alpha = 0.45f)
+        else -> colorScheme.surface
+    }
+    val borderColor = when {
+        activeAlarm != null -> colorScheme.error.copy(alpha = 0.65f)
+        pendingTestAlarm != null -> colorScheme.primary.copy(alpha = 0.55f)
+        else -> colorScheme.outline.copy(alpha = 0.35f)
+    }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.testTag("test_alarm_card"),
+    ) {
+        when {
+            activeAlarm != null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "${activeAlarm.title} Çalıyor",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colorScheme.onSurface,
+                        )
+                        Text(
+                            text = activeAlarm.subtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = onDismissActive,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colorScheme.error,
+                                contentColor = colorScheme.onError,
+                            ),
+                            modifier = Modifier.testTag("test_alarm_stop_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AlarmOff,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .size(18.dp),
+                            )
+                            Text(stringResource(R.string.alarm_stop_cta))
+                        }
+                        OutlinedButton(
+                            onClick = onSnoozeActive,
+                            modifier = Modifier.testTag("test_alarm_snooze_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Snooze,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .size(18.dp),
+                            )
+                            Text("Ertele (+${activeAlarm.snoozeMinutes} dk)")
+                        }
+                    }
+                }
+            }
+            pendingTestAlarm != null -> {
+                val remainingSec = ((pendingTestAlarm.triggerAtMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Test Alarmı Kurulu · ${pendingTestAlarm.formattedTime}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (remainingSec > 0) {
+                                    "$remainingSec sn sonra çalacak. Ekranı kilitleyip test edebilir veya iptal edebilirsiniz."
+                                } else {
+                                    "Test alarmı başlatılıyor…"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onCancelTest,
+                            modifier = Modifier.testTag("cancel_test_alarm_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .size(18.dp),
+                            )
+                            Text(stringResource(R.string.alarm_test_cancel_cta))
+                        }
+                    }
+                }
+            }
+            else -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.alarm_test_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.alarm_test_desc),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = onStartTest,
+                        modifier = Modifier.testTag("test_alarm_1min_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(18.dp),
+                        )
+                        Text(stringResource(R.string.alarm_test_cta))
+                    }
+                }
+            }
         }
     }
 }

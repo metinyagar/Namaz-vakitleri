@@ -23,8 +23,10 @@ Hazır Android kurulum dosyasına (**APK**) doğrudan GitHub Releases sayfasınd
 
 ## Özellikler
 
-### 1. Günlük Vakitler ve Canlı Geri Sayım (`Vakitler`)
+### 1. Günlük Vakitler, Canlı Geri Sayım, Hava Durumu ve Kerahet Göstergesi (`Vakitler`)
 - **6 Vakit Takibi:** İmsak, Güneş, Öğle, İkindi, Akşam ve Yatsı vakitleri ile sıradaki/şu anki vakte canlı geri sayım.
+- **Kerahet Vakti Göstergesi (`KerahatCalculator`):** Güneş doğuşu (İşrak), İstiva (Zeval) ve Akşam öncesi (İsfirar) kerahet vakitleri için canlı durum, geri sayım çubuğu ve ayrıntılı vakit şeridi.
+- **Canlı Hava Durumu (`WeatherRepository`):** Seçili il/ilçe koordinatları için Open-Meteo üzerinden anlık sıcaklık, hissedilen sıcaklık, gün içi en düşük/yüksek sıcaklık, nem ve rüzgar bilgisi.
 - **3B Gökyüzü / Kıble Sahnesi:** Günün vaktine göre değişen etkileşimli gökyüzü sahnesi (`CelestialSanctuary3DScene`).
 - **Hicrî ve Miladî Tarih:** Türkçe Hicrî tarih gösterimi ve veri kaynağı şeffaflık rozeti.
 - **Hızlı Şehir ve Tema Seçimi:** Üst bardan kayıtlı şehirler arasında tek dokunuşla geçiş ve anlık tema/renk paleti seçimi.
@@ -34,11 +36,12 @@ Hazır Android kurulum dosyasına (**APK**) doğrudan GitHub Releases sayfasınd
 - **3 Bildirim Türü:** Sessiz bildirim, sesli bildirim veya kilit ekranında açılan tam ekran alarm (`FullScreenAlarmActivity`).
 - **Ses ve Davranış Seçenekleri:** Sistem alarm sesi, sistem bildirim sesi veya cihazdan özel ses dosyası seçimi; kademeli ses artışı, titreşim, erteleme süresi ve haftanın günlerine göre filtreleme.
 - **Cuma Namazı Hatırlatması:** Cuma günleri için özelleştirilebilir özel hatırlatıcı.
-- **Alarm Sağlığı ve 1 Dakika Testi:** `AlarmManager` tabanlı 1 dakikalık gerçek alarm testi; tam zamanlı alarm izni, bildirim izni ve pil kısıtlaması kontrol ekranı (`AlarmHealthScreen`).
+- **Alarm Sağlığı ve 1 Dakika Testi:** `AlarmManager` tabanlı 1 dakikalık gerçek alarm testi (bekleyen testi iptal etme ve çalan alarmı uygulama içinden tek dokunuşla kapatma/erteleme kontrolleriyle); tam zamanlı alarm izni, bildirim izni ve pil kısıtlaması kontrol ekranı (`AlarmHealthScreen`).
 - **Yeniden Başlatma Koruması:** Cihaz yeniden başlatıldığında, saat veya saat dilimi değiştiğinde alarmlar otomatik olarak yeniden planlanır (`AlarmRescheduleReceiver`).
 
 ### 3. Rehber Merkezi (`Rehber`)
 - **Kıble Pusulası (`QiblaCompassView`):** Cihaz sensörleri ile canlı Kâbe yönü, kalibrasyon uyarısı ve sensörsüz cihazlar için gerçek kuzey açısı göstergesi.
+- **Yakındaki Camiler (`NearbyMosquesView`):** Cihaz konumu veya seçili şehir merkezine göre 1 / 2 / 5 km yarıçapındaki cami ve mescitleri OpenStreetMap Overpass üzerinden mesafe, yürüme süresi ve yön bilgisiyle listeler; harita uygulamasıyla tek dokunuşta yol tarifi açar.
 - **Telif Haklarına Saygılı İlmihal (`IlmihalView`):** Diyanet resmî PDF / e-kitap kaynaklarına doğrudan yönlendirme ve izinli çevrimdışı JSON ilmihal paketi içe aktarma, yer imi ve yazı boyutu ayarı.
 - **Kaza Namazı Takibi (`KazaTrackerView`):** Sabah, Öğle, İkindi, Akşam, Yatsı ve Vitir için tekli artırma/azaltma, doğrudan değer girme, gün/ay/yıl bazlı toplu ekleme ve geri alma (**veriler yalnız cihazda saklanır**).
 - **Dinî Günler ve Geceler:** Yıllık kandil, mübarek gece ve bayram listesi.
@@ -50,6 +53,7 @@ Hazır Android kurulum dosyasına (**APK**) doğrudan GitHub Releases sayfasınd
 - **81 İl Başlangıç Kataloğu:** Çevrimdışı kullanıma hazır 81 il merkezi ve koordinatları (`TurkeyCityCatalog`).
 - **Gizlilik Odaklı Konum Bulma:** GPS/yaklaşık konum (`ACCESS_COARSE_LOCATION`) cihaz dışına gönderilmeden Haversine formülü ile en yakın şehri yerel olarak eşleştirir.
 - **6 Renk Paleti ve Tema Modu:** *Kehribar Taş*, *Zümrüt Kubbe*, *İznik Çini*, *Gece Safiri*, *Gül & Bakır* ve *Dinamik Sistem* (Material You); Sistem / Açık / Koyu modları ve **Büyük Yazı Boyutu** desteği.
+- **Uygulama İçi Güncelleme (`AppUpdateRepository`):** GitHub Releases üzerinden yeni sürümü otomatik veya manuel denetleme, uygulama içinden APK indirme ve kurulum başlatma.
 
 ### 6. Ana Ekran Widget'ı (`NamazVaktiWidget`)
 - Jetpack Glance ile geliştirilen kompakt ve geniş boyutlu ana ekran widget'ı: aktif şehir, sıradaki vakit, kalan süre ve günün vakitleri.

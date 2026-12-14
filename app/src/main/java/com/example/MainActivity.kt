@@ -12,13 +12,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Alarm
@@ -27,15 +35,23 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.rounded.AccessTimeFilled
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AlarmOff
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +76,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.alarm.ActiveAlarmPlayback
 import com.example.data.local.ThemeMode
 import com.example.ui.AlarmUiState
 import com.example.ui.AlarmViewModel
@@ -93,7 +111,12 @@ enum class AppDestination(
 class MainActivity : ComponentActivity() {
     private val mainViewModel: MainViewModel by viewModels {
         val app = application as NamazVaktiApplication
-        MainViewModel.Factory(app.prayerTimesRepository, app.preferencesRepository)
+        MainViewModel.Factory(
+            repository = app.prayerTimesRepository,
+            preferences = app.preferencesRepository,
+            weatherRepository = app.weatherRepository,
+            appUpdateRepository = app.appUpdateRepository,
+        )
     }
 
     private val alarmViewModel: AlarmViewModel by viewModels {
@@ -111,6 +134,7 @@ class MainActivity : ComponentActivity() {
             prayerTimesRepository = app.prayerTimesRepository,
             ilmihalRepository = app.ilmihalRepository,
             preferences = app.preferencesRepository,
+            nearbyMosquesRepository = app.nearbyMosquesRepository,
         )
     }
 
@@ -286,11 +310,25 @@ private fun NamazVaktiAppShell(
                 }
             },
         ) { innerPadding ->
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
+                val activeAlarm = alarmUiState.activeAlarm
+                if (activeAlarm != null) {
+                    GlobalActiveAlarmBanner(
+                        activeAlarm = activeAlarm,
+                        onDismiss = alarmViewModel::onDismissActiveAlarm,
+                        onSnooze = alarmViewModel::onSnoozeActiveAlarm,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
                 if (useNavigationRail && !showAlarmHealth) {
                     NavigationRail {
                         AppDestination.entries.forEach { dest ->
@@ -335,6 +373,9 @@ private fun NamazVaktiAppShell(
                                 onSelectCity = mainViewModel::onSelectCity,
                                 onOpenCitiesTab = { currentTab = AppDestination.CITIES },
                                 onRefresh = mainViewModel::onRefreshRequested,
+                                onRetryWeather = mainViewModel::onRefreshWeatherRequested,
+                                onOpenUpdateSettings = { currentTab = AppDestination.CITIES },
+                                onDismissUpdateBanner = mainViewModel::onDismissUpdateBanner,
                                 onThemeModeChanged = mainViewModel::onThemeModeChanged,
                                 onThemePaletteChanged = mainViewModel::onThemePaletteChanged,
                                 modifier = Modifier.fillMaxSize(),
@@ -345,6 +386,10 @@ private fun NamazVaktiAppShell(
                                 onSavePrayerRule = alarmViewModel::onSavePrayerRule,
                                 onUpdateFridayReminder = alarmViewModel::onUpdateFridayReminder,
                                 onTestAlarmOneMinute = alarmViewModel::onScheduleOneMinuteTestAlarm,
+                                onCancelTestAlarm = alarmViewModel::onCancelTestAlarm,
+                                onDismissActiveAlarm = alarmViewModel::onDismissActiveAlarm,
+                                onSnoozeActiveAlarm = alarmViewModel::onSnoozeActiveAlarm,
+                                onSyncPendingTestAlarm = alarmViewModel::onSyncPendingTestAlarm,
                                 onOpenAlarmHealth = { showAlarmHealth = true },
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -358,6 +403,11 @@ private fun NamazVaktiAppShell(
                                 onOpenReader = guideViewModel::onOpenReaderEntry,
                                 onCloseReader = guideViewModel::onCloseReaderEntry,
                                 onImportPackJson = guideViewModel::onImportLicensedPack,
+                                onSelectMosqueRadius = guideViewModel::onSelectMosqueRadius,
+                                onSearchNearbyMosques = guideViewModel::onSearchNearbyMosques,
+                                onSearchMosquesInCity = guideViewModel::onSearchMosquesNearSelectedCity,
+                                onRetryMosqueSearch = guideViewModel::onRetryLastMosqueSearch,
+                                onMosqueLocationMessage = guideViewModel::onShowMosqueFeedback,
                                 onAdjustKaza = ibadetViewModel::onAdjustKaza,
                                 onSetDirectKaza = ibadetViewModel::onSetDirectKaza,
                                 onAddBulkKaza = ibadetViewModel::onAddBulkKaza,
@@ -389,10 +439,100 @@ private fun NamazVaktiAppShell(
                                 onThemeModeChanged = mainViewModel::onThemeModeChanged,
                                 onThemePaletteChanged = mainViewModel::onThemePaletteChanged,
                                 onLargeFontToggled = mainViewModel::onLargeFontToggled,
+                                onCheckForUpdates = mainViewModel::onCheckForUpdates,
+                                onDownloadUpdate = { cacheDir, onReady ->
+                                    mainViewModel.onDownloadUpdate(cacheDir, onReady)
+                                },
+                                onStatusMessage = mainViewModel::onShowStatusMessage,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
                     }
+                }
+            }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GlobalActiveAlarmBanner(
+    activeAlarm: ActiveAlarmPlayback,
+    onDismiss: () -> Unit,
+    onSnooze: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("global_active_alarm_banner"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = colorScheme.errorContainer),
+        border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.65f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Alarm,
+                    contentDescription = null,
+                    tint = colorScheme.onErrorContainer,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${activeAlarm.title} Çalıyor",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colorScheme.onErrorContainer,
+                    )
+                    Text(
+                        text = activeAlarm.subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onErrorContainer.copy(alpha = 0.9f),
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colorScheme.error,
+                        contentColor = colorScheme.onError,
+                    ),
+                    modifier = Modifier.testTag("global_active_alarm_dismiss_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AlarmOff,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(18.dp),
+                    )
+                    Text(stringResource(R.string.alarm_stop_cta))
+                }
+                OutlinedButton(
+                    onClick = onSnooze,
+                    modifier = Modifier.testTag("global_active_alarm_snooze_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Snooze,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(18.dp),
+                    )
+                    Text("Ertele (+${activeAlarm.snoozeMinutes} dk)")
                 }
             }
         }

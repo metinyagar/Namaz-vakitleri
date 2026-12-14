@@ -13,6 +13,9 @@ import com.example.data.repository.PrayerTimesRepository
 import com.example.data.worker.PrayerDataSyncWorker
 import com.example.ibadet.IbadetTrackerRepository
 import com.example.ilmihal.IlmihalRepository
+import com.example.mosques.NearbyMosquesRepository
+import com.example.update.AppUpdateRepository
+import com.example.weather.WeatherRepository
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.util.concurrent.TimeUnit
@@ -43,6 +46,15 @@ class NamazVaktiApplication : Application() {
     lateinit var ibadetTrackerRepository: IbadetTrackerRepository
         private set
 
+    lateinit var nearbyMosquesRepository: NearbyMosquesRepository
+        private set
+
+    lateinit var weatherRepository: WeatherRepository
+        private set
+
+    lateinit var appUpdateRepository: AppUpdateRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         AlarmNotificationHelper.ensureChannels(this)
@@ -66,6 +78,10 @@ class NamazVaktiApplication : Application() {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .build()
+
+        nearbyMosquesRepository = NearbyMosquesRepository(okHttpClient = okHttp)
+        weatherRepository = WeatherRepository(okHttpClient = okHttp)
+        appUpdateRepository = AppUpdateRepository(okHttpClient = okHttp)
 
         val imsakiyemApi = Retrofit.Builder()
             .baseUrl("https://ezanvakti.imsakiyem.com/")

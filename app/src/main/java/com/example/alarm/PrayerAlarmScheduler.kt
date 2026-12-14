@@ -10,6 +10,7 @@ import com.example.data.local.NamazVaktiDatabase
 import com.example.domain.PrayerSlot
 import java.time.LocalDate
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -80,6 +81,7 @@ class PrayerAlarmScheduler(
             scheduled += fridayNext
         }
 
+        AlarmRuntimeState.syncPendingTestAlarm(context)
         RescheduleReport(scheduled, exactPermitted)
     }
 
@@ -107,7 +109,19 @@ class PrayerAlarmScheduler(
         )
         val exactPermitted = canScheduleExact()
         scheduleInstance(instance, exactPermitted)
+        AlarmRuntimeState.onTestAlarmScheduled(
+            PendingTestAlarm(
+                triggerAtMillis = instance.triggerAtMillis,
+                formattedTime = triggerDateTime.format(DateTimeFormatter.ofPattern("HH:mm:ss")),
+                exactPermitted = exactPermitted,
+            ),
+        )
         return instance to exactPermitted
+    }
+
+    fun cancelTestAlarm() {
+        cancelRequestCode(AlarmScheduleCalculator.REQUEST_CODE_TEST)
+        AlarmRuntimeState.onTestAlarmCleared()
     }
 
     fun scheduleSnooze(

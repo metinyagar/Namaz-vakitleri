@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +31,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LightMode
@@ -37,7 +45,11 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbShade
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
@@ -76,13 +88,19 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.ThemeMode
 import com.example.data.local.ThemePalette
+import com.example.domain.KerahatSnapshot
+import com.example.domain.KerahatWindow
 import com.example.domain.PrayerCountdownSnapshot
 import com.example.domain.PrayerRowItem
 import com.example.domain.PrayerSlot
 import com.example.domain.model.DataSourceType
+import com.example.ui.AppUpdateUiState
 import com.example.ui.MainUiState
+import com.example.ui.WeatherUiState
 import com.example.ui.components.CelestialSanctuaryHeroCard
 import com.example.ui.components.QuickThemePickerSheet
+import com.example.weather.CityWeatherSnapshot
+import kotlin.math.roundToInt
 
 @Composable
 fun TodayPrayerScreen(
@@ -90,6 +108,9 @@ fun TodayPrayerScreen(
     onSelectCity: (Int) -> Unit,
     onOpenCitiesTab: () -> Unit,
     onRefresh: () -> Unit,
+    onRetryWeather: () -> Unit = {},
+    onOpenUpdateSettings: () -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {},
     onThemeModeChanged: (ThemeMode) -> Unit,
     onThemePaletteChanged: (ThemePalette) -> Unit,
     modifier: Modifier = Modifier,
@@ -251,6 +272,58 @@ fun TodayPrayerScreen(
                 }
             }
 
+            // Optional subtle update available banner (when a newer GitHub release is detected)
+            val updateAvail = uiState.appUpdateState as? AppUpdateUiState.UpdateAvailable
+            if (updateAvail != null && !uiState.updateBannerDismissed) {
+                item(key = "update_available_banner") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_available_banner"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = colorScheme.primaryContainer),
+                        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = "Yeni sürüm ${updateAvail.release.tagName} hazır",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onOpenUpdateSettings) {
+                                Text("Güncelle")
+                            }
+                            TextButton(onClick = onDismissUpdateBanner) {
+                                Text("Gizle")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Weather Strip for Selected City
+            if (uiState.weatherState != WeatherUiState.Idle) {
+                item(key = "weather_card") {
+                    WeatherSummaryCard(
+                        weatherState = uiState.weatherState,
+                        onRetry = onRetryWeather,
+                    )
+                }
+            }
+
             // Explicit estimated fallback warning banner (mandatory whenever not official Diyanet static JSON)
             if (uiState.dataSourceType.isEstimatedFallback) {
                 item(key = "estimated_warning") {
@@ -269,6 +342,14 @@ fun TodayPrayerScreen(
             // Hero Countdown Card
             item(key = "hero_card") {
                 HeroCountdownCard(countdown = countdown)
+            }
+
+            // Kerahat Times Indicator Card
+            val kerahat = uiState.kerahat
+            if (kerahat != null) {
+                item(key = "kerahat_indicator") {
+                    KerahatIndicatorCard(kerahat = kerahat)
+                }
             }
 
             // 6 Daily Prayer Rows
@@ -605,6 +686,315 @@ private fun SourceMetadataFooter(
             textAlign = TextAlign.Center,
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeatherSummaryCard(
+    weatherState: WeatherUiState,
+    onRetry: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("weather_summary_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
+        border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.30f)),
+    ) {
+        when (weatherState) {
+            WeatherUiState.Idle -> Unit
+            WeatherUiState.Loading -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = colorScheme.primary,
+                    )
+                    Text(
+                        text = "Hava durumu yükleniyor…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            is WeatherUiState.Error -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = weatherState.message,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onRetry,
+                        modifier = Modifier.testTag("weather_retry_button"),
+                    ) {
+                        Text("Yenile")
+                    }
+                }
+            }
+            is WeatherUiState.Success -> {
+                val w = weatherState.weather
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = iconForWeather(w),
+                            contentDescription = w.conditionTr,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "${w.temperatureC.roundToInt()}°C",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorScheme.onSurface,
+                                    modifier = Modifier.testTag("weather_temp_text"),
+                                )
+                                Text(
+                                    text = w.conditionTr,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "Hissedilen ${w.apparentTemperatureC.roundToInt()}°",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                                if (w.minTempC != null && w.maxTempC != null) {
+                                    Text(
+                                        text = "${w.minTempC.roundToInt()}° / ${w.maxTempC.roundToInt()}°",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    text = "%${w.humidityPercent} nem",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "${w.windSpeedKmh.roundToInt()} km/s",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KerahatIndicatorCard(kerahat: KerahatSnapshot) {
+    val colorScheme = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+
+    val active = kerahat.activeWindow
+    val containerColor = if (kerahat.isCurrentlyKerahat) {
+        colorScheme.errorContainer.copy(alpha = 0.55f)
+    } else {
+        colorScheme.surface
+    }
+    val borderColor = if (kerahat.isCurrentlyKerahat) {
+        colorScheme.error.copy(alpha = 0.65f)
+    } else {
+        colorScheme.outline.copy(alpha = 0.30f)
+    }
+    val accentColor = if (kerahat.isCurrentlyKerahat) colorScheme.error else colorScheme.tertiary
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .testTag("kerahat_indicator_card"),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = if (kerahat.isCurrentlyKerahat) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = kerahat.statusTitleTr,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colorScheme.onSurface,
+                            modifier = Modifier.testTag("kerahat_status_title"),
+                        )
+                        Text(
+                            text = kerahat.statusSubtitleTr,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("kerahat_status_subtitle"),
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = "Kerahet vakti detayları",
+                    tint = colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (active != null) {
+                LinearProgressIndicator(
+                    progress = { active.progressFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .testTag("kerahat_active_progress"),
+                    color = colorScheme.error,
+                    trackColor = colorScheme.outline.copy(alpha = 0.25f),
+                    strokeCap = StrokeCap.Round,
+                )
+            }
+
+            // 3 daily kerahat windows visual strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                kerahat.windows.forEach { window ->
+                    KerahatWindowPill(
+                        window = window,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    kerahat.windows.forEach { window ->
+                        Text(
+                            text = "• ${window.type.titleTr} (${window.startFormatted}–${window.endFormatted}): ${window.type.noteTr}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KerahatWindowPill(
+    window: KerahatWindow,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val bgColor = when {
+        window.isActive -> colorScheme.error.copy(alpha = 0.16f)
+        window.isPassed -> colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        else -> colorScheme.surfaceVariant.copy(alpha = 0.8f)
+    }
+    val borderColor = when {
+        window.isActive -> colorScheme.error.copy(alpha = 0.7f)
+        else -> colorScheme.outline.copy(alpha = 0.22f)
+    }
+    val textColor = when {
+        window.isActive -> colorScheme.error
+        window.isPassed -> colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        else -> colorScheme.onSurface
+    }
+
+    Surface(
+        modifier = modifier.testTag("kerahat_window_${window.type.name.lowercase()}"),
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = window.type.shortTitleTr,
+                style = MaterialTheme.typography.labelSmall,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${window.startFormatted}–${window.endFormatted}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (window.isActive) FontWeight.Bold else FontWeight.Medium,
+                color = textColor,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun iconForWeather(weather: CityWeatherSnapshot): ImageVector = when (weather.weatherCode) {
+    0 -> if (weather.isDay) Icons.Rounded.WbSunny else Icons.Rounded.NightsStay
+    1, 2, 3 -> Icons.Rounded.Cloud
+    45, 48 -> Icons.Rounded.Air
+    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> Icons.Rounded.WaterDrop
+    71, 73, 75, 77, 85, 86 -> Icons.Rounded.AcUnit
+    95, 96, 99 -> Icons.Rounded.Thunderstorm
+    else -> if (weather.isDay) Icons.Rounded.WbSunny else Icons.Rounded.NightsStay
 }
 
 private fun iconForPrayerSlot(slot: PrayerSlot): ImageVector = when (slot) {

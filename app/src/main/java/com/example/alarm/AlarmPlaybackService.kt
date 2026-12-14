@@ -1,5 +1,6 @@
 package com.example.alarm
 
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -51,6 +52,20 @@ class AlarmPlaybackService : Service() {
         val customUri = intent?.getStringExtra(AlarmExtras.EXTRA_CUSTOM_URI)
         val gradualVolume = intent?.getBooleanExtra(AlarmExtras.EXTRA_GRADUAL_VOLUME, true) ?: true
         val vibrate = intent?.getBooleanExtra(AlarmExtras.EXTRA_VIBRATE, true) ?: true
+        val isTest = intent?.getBooleanExtra(AlarmExtras.EXTRA_IS_TEST, false) ?: false
+
+        AlarmRuntimeState.onPlaybackStarted(
+            ActiveAlarmPlayback(
+                title = title,
+                subtitle = subtitle,
+                snoozeMinutes = snoozeMinutes,
+                soundSource = soundSource,
+                customSoundUri = customUri,
+                gradualVolume = gradualVolume,
+                vibrate = vibrate,
+                isTest = isTest,
+            ),
+        )
 
         val notification = AlarmNotificationHelper.buildActiveAlarmNotification(
             context = this,
@@ -172,6 +187,9 @@ class AlarmPlaybackService : Service() {
         timeoutJob?.cancel()
         releasePlayer()
         stopVibration()
+        AlarmRuntimeState.onPlaybackStopped()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+            ?.cancel(AlarmNotificationHelper.NOTIFICATION_ID_ACTIVE_ALARM)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -180,6 +198,7 @@ class AlarmPlaybackService : Service() {
         timeoutJob?.cancel()
         releasePlayer()
         stopVibration()
+        AlarmRuntimeState.onPlaybackStopped()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -189,6 +208,9 @@ class AlarmPlaybackService : Service() {
         private const val AUTO_STOP_TIMEOUT_MS = 3 * 60 * 1000L
 
         fun stop(context: Context) {
+            AlarmRuntimeState.onPlaybackStopped()
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.cancel(AlarmNotificationHelper.NOTIFICATION_ID_ACTIVE_ALARM)
             context.stopService(Intent(context, AlarmPlaybackService::class.java))
         }
     }

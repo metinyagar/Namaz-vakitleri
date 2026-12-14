@@ -32,6 +32,10 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
         val requestCode = intent.getIntExtra(AlarmExtras.EXTRA_REQUEST_CODE, 0)
         val isTest = intent.getBooleanExtra(AlarmExtras.EXTRA_IS_TEST, false)
 
+        if (isTest) {
+            AlarmRuntimeState.onTestAlarmCleared()
+        }
+
         if (alarmType == AlarmType.FULL_SCREEN_ALARM) {
             val serviceIntent = Intent(context, AlarmPlaybackService::class.java).apply {
                 putExtra(AlarmExtras.EXTRA_TITLE, title)
@@ -41,6 +45,7 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
                 putExtra(AlarmExtras.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
                 putExtra(AlarmExtras.EXTRA_GRADUAL_VOLUME, gradualVolume)
                 putExtra(AlarmExtras.EXTRA_VIBRATE, vibrate)
+                putExtra(AlarmExtras.EXTRA_IS_TEST, isTest)
             }
             runCatching { ContextCompat.startForegroundService(context, serviceIntent) }
         } else {
@@ -79,13 +84,9 @@ class AlarmActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_DISMISS -> {
                 AlarmPlaybackService.stop(context)
-                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.cancel(AlarmNotificationHelper.NOTIFICATION_ID_ACTIVE_ALARM)
             }
             ACTION_SNOOZE -> {
                 AlarmPlaybackService.stop(context)
-                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.cancel(AlarmNotificationHelper.NOTIFICATION_ID_ACTIVE_ALARM)
 
                 val app = context.applicationContext as? NamazVaktiApplication ?: return
                 val title = intent.getStringExtra(AlarmExtras.EXTRA_TITLE) ?: "Namaz Vakti"

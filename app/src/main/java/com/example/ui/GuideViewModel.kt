@@ -11,8 +11,12 @@ import com.example.data.local.entity.ReligiousDayEntity
 import com.example.data.repository.PrayerTimesRepository
 import com.example.ilmihal.IlmihalPackParseResult
 import com.example.ilmihal.IlmihalRepository
+import com.example.mosques.NearbyMosque
+import com.example.mosques.NearbyMosquesFetchResult
+import com.example.mosques.NearbyMosquesRepository
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +29,18 @@ data class UpcomingReligiousDay(
     val daysRemaining: Long,
 )
 
+sealed interface NearbyMosquesState {
+    data object Idle : NearbyMosquesState
+    data object Loading : NearbyMosquesState
+    data class Success(
+        val mosques: List<NearbyMosque>,
+        val originLat: Double,
+        val originLon: Double,
+        val sourceLabel: String,
+    ) : NearbyMosquesState
+    data class Error(val message: String) : NearbyMosquesState
+}
+
 data class GuideUiState(
     val selectedCity: CityEntity? = null,
     val ilmihalEntries: List<IlmihalEntryEntity> = emptyList(),
@@ -34,6 +50,8 @@ data class GuideUiState(
     val activeReaderEntry: IlmihalEntryEntity? = null,
     val religiousDays: List<ReligiousDayEntity> = emptyList(),
     val nextReligiousDay: UpcomingReligiousDay? = null,
+    val mosqueRadiusMeters: Int = 2000,
+    val nearbyMosquesState: NearbyMosquesState = NearbyMosquesState.Idle,
     val feedbackMessage: String? = null,
 )
 
@@ -41,12 +59,18 @@ class GuideViewModel(
     private val prayerTimesRepository: PrayerTimesRepository,
     private val ilmihalRepository: IlmihalRepository,
     private val preferences: UserPreferencesRepository,
+    private val nearbyMosquesRepository: NearbyMosquesRepository,
 ) : ViewModel() {
 
     private val searchQueryFlow = MutableStateFlow("")
     private val bookmarksOnlyFlow = MutableStateFlow(false)
     private val activeEntryIdFlow = MutableStateFlow<String?>(null)
+    private val mosqueRadiusFlow = MutableStateFlow(2000)
+    private val nearbyMosquesStateFlow = MutableStateFlow<NearbyMosquesState>(NearbyMosquesState.Idle)
     private val feedbackFlow = MutableStateFlow<String?>(null)
+
+    private var lastMosqueSearchOrigin: Triple<Double, Double, String>? = null
+    private var mosqueSearchJob: Job? = null
 
     private val currentYear = LocalDate.now().year
 
@@ -69,13 +93,19 @@ class GuideViewModel(
         FilterSlice(filtered, query, bookmarksOnly, activeEntry)
     }
 
+    private val mosqueSliceFlow = combine(
+        mosqueRadiusFlow,
+        nearbyMosquesStateFlow,
+        ::Pair,
+    )
+
     val uiState: StateFlow<GuideUiState> = combine(
         prayerTimesRepository.selectedCityFlow,
         filterSliceFlow,
         preferences.settingsFlow,
         prayerTimesRepository.observeReligiousDays(currentYear),
-        feedbackFlow,
-    ) { city, filter, settings, religiousDays, feedback ->
+        combine(mosqueSliceFlow, feedbackFlow, ::Pair),
+    ) { city, filter, settings, religiousDays, mosqueAndFeedback ->
         val today = LocalDate.now()
         val nextUpcoming = religiousDays
             .mapNotNull { item ->
@@ -94,7 +124,9 @@ class GuideViewModel(
             activeReaderEntry = filter.activeEntry,
             religiousDays = religiousDays,
             nextReligiousDay = nextUpcoming,
-            feedbackMessage = feedback,
+            mosqueRadiusMeters = mosqueAndFeedback.first.first,
+            nearbyMosquesState = mosqueAndFeedback.first.second,
+            feedbackMessage = mosqueAndFeedback.second,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -150,6 +182,63 @@ class GuideViewModel(
         }
     }
 
+    fun onSelectMosqueRadius(radiusMeters: Int) {
+        if (mosqueRadiusFlow.value == radiusMeters) return
+        mosqueRadiusFlow.value = radiusMeters
+        val last = lastMosqueSearchOrigin
+        if (last != null) {
+            onSearchNearbyMosques(last.first, last.second, last.third)
+        }
+    }
+
+    fun onSearchNearbyMosques(latitude: Double, longitude: Double, sourceLabel: String) {
+        lastMosqueSearchOrigin = Triple(latitude, longitude, sourceLabel)
+        val radius = mosqueRadiusFlow.value
+        mosqueSearchJob?.cancel()
+        mosqueSearchJob = viewModelScope.launch {
+            nearbyMosquesStateFlow.value = NearbyMosquesState.Loading
+            when (val result = nearbyMosquesRepository.findNearbyMosques(latitude, longitude, radius)) {
+                is NearbyMosquesFetchResult.Success -> {
+                    nearbyMosquesStateFlow.value = NearbyMosquesState.Success(
+                        mosques = result.mosques,
+                        originLat = latitude,
+                        originLon = longitude,
+                        sourceLabel = sourceLabel,
+                    )
+                }
+                is NearbyMosquesFetchResult.Error -> {
+                    nearbyMosquesStateFlow.value = NearbyMosquesState.Error(result.message)
+                }
+            }
+        }
+    }
+
+    fun onSearchMosquesNearSelectedCity() {
+        val city = uiState.value.selectedCity
+        val lat = city?.latitude
+        val lon = city?.longitude
+        if (city != null && lat != null && lon != null) {
+            onSearchNearbyMosques(lat, lon, "${city.cityName} merkezi")
+        } else {
+            nearbyMosquesStateFlow.value = NearbyMosquesState.Error(
+                "Seçili şehir koordinatı bulunamadı. Lütfen Şehirler sekmesinden şehir seçin.",
+            )
+        }
+    }
+
+    fun onRetryLastMosqueSearch() {
+        val last = lastMosqueSearchOrigin
+        if (last != null) {
+            onSearchNearbyMosques(last.first, last.second, last.third)
+        } else {
+            onSearchMosquesNearSelectedCity()
+        }
+    }
+
+    fun onShowMosqueFeedback(message: String) {
+        feedbackFlow.value = message
+    }
+
     fun onClearFeedback() {
         feedbackFlow.value = null
     }
@@ -165,10 +254,16 @@ class GuideViewModel(
         private val prayerTimesRepository: PrayerTimesRepository,
         private val ilmihalRepository: IlmihalRepository,
         private val preferences: UserPreferencesRepository,
+        private val nearbyMosquesRepository: NearbyMosquesRepository,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return GuideViewModel(prayerTimesRepository, ilmihalRepository, preferences) as T
+            return GuideViewModel(
+                prayerTimesRepository = prayerTimesRepository,
+                ilmihalRepository = ilmihalRepository,
+                preferences = preferences,
+                nearbyMosquesRepository = nearbyMosquesRepository,
+            ) as T
         }
     }
 }
