@@ -1,0 +1,6 @@
+{
+  "name": "Namaz Vakti",
+  "description": "Türkiye odaklı, reklamsız, üyeliksiz, çevrimdışı çalışan namaz vakti, alarm, ilmihal ve kıble uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

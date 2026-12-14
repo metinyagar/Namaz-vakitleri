@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://namaz-vakti.local/schemas/manifest.schema.json",
+  "title": "Namaz Vakti Static Manifest (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "source",
+    "generatedAtUtc",
+    "availableYears",
+    "placesPath",
+    "placesSha256",
+    "religiousDaysPaths",
+    "cityCount",
+    "nextYearStatus"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "source": {
+      "type": "string",
+      "const": "diyanet_awqat_salah"
+    },
+    "generatedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "availableYears": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "integer",
+        "minimum": 2024,
+        "maximum": 2100
+      }
+    },
+    "placesPath": {
+      "type": "string",
+      "minLength": 1
+    },
+    "placesSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "religiousDaysPaths": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cityCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "nextYearStatus": {
+      "type": "string",
+      "enum": ["ready", "pending", "unavailable"]
+    }
+  }
+}

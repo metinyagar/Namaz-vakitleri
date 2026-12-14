@@ -1,0 +1,145 @@
+name: Sync Diyanet Prayer Times to GitHub Pages
+
+on:
+  schedule:
+    # Her ayın 2'sinde ve yıl sonu (Kasım-Aralık) haftalık kontrol (UTC 02:30)
+    - cron: "30 2 2 * *"
+    - cron: "30 2 * 11,12 1"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Çalıştırma modu (sync / inspect-schema / validate-only)"
+        required: true
+        default: "sync"
+        type: choice
+        options:
+          - sync
+          - inspect-schema
+          - validate-only
+      year:
+        description: "Hedef yıl (boş bırakılırsa geçerli yıl + Kasım/Aralıkta gelecek yıl)"
+        required: false
+        default: ""
+      city_ids:
+        description: "İsteğe bağlı virgüllü cityId listesi (kota korumalı kademeli çekim için)"
+        required: false
+        default: ""
+      max_requests:
+        description: "Bu çalıştırma için üst istek limiti"
+        required: false
+        default: "80"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "namaz-vakti-pages"
+  cancel-in-progress: false
+
+jobs:
+  build_and_validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run pipeline unit tests
+        run: python3 -m unittest discover -s data-pipeline/tests -v
+
+      - name: Restore quota ledger and previous static output cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/quota_ledger.json
+            public
+          key: namaz-vakti-static-${{ github.run_id }}
+          restore-keys: |
+            namaz-vakti-static-
+
+      - name: Inspect live Awqat Salah schema (safe mode)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'inspect-schema' }}
+        env:
+          DIYANET_USERNAME: ${{ secrets.DIYANET_USERNAME }}
+          DIYANET_PASSWORD: ${{ secrets.DIYANET_PASSWORD }}
+        run: |
+          python3 data-pipeline/src/sync_prayer_times.py \
+            --inspect-schema \
+            --ledger-path .cache/quota_ledger.json \
+            --max-requests 5
+
+      - name: Sync Turkey places and annual prayer times
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mode == 'sync' }}
+        env:
+          DIYANET_USERNAME: ${{ secrets.DIYANET_USERNAME }}
+          DIYANET_PASSWORD: ${{ secrets.DIYANET_PASSWORD }}
+        run: |
+          mkdir -p public .cache
+          if [ ! -f public/places/tr.json ]; then
+            python3 data-pipeline/src/sync_prayer_times.py \
+              --sync-places \
+              --output-dir public \
+              --ledger-path .cache/quota_ledger.json \
+              --max-requests "${{ inputs.max_requests || '90' }}"
+          fi
+
+          TARGET_YEAR="${{ inputs.year }}"
+          if [ -z "$TARGET_YEAR" ]; then
+            TARGET_YEAR="$(date -u +%Y)"
+          fi
+
+          CITY_ARG=""
+          if [ -n "${{ inputs.city_ids }}" ]; then
+            CITY_ARG="--city-ids ${{ inputs.city_ids }}"
+          fi
+
+          python3 data-pipeline/src/sync_prayer_times.py \
+            --sync-year "$TARGET_YEAR" \
+            $CITY_ARG \
+            --output-dir public \
+            --ledger-path .cache/quota_ledger.json \
+            --max-requests "${{ inputs.max_requests || '80' }}"
+
+          CURRENT_MONTH="$(date -u +%m)"
+          if [ "$CURRENT_MONTH" -ge 11 ]; then
+            NEXT_YEAR=$((TARGET_YEAR + 1))
+            python3 data-pipeline/src/sync_prayer_times.py \
+              --sync-year "$NEXT_YEAR" \
+              $CITY_ARG \
+              --output-dir public \
+              --ledger-path .cache/quota_ledger.json \
+              --max-requests "${{ inputs.max_requests || '80' }}" || true
+          fi
+
+      - name: Validate all generated static JSON files before publish
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mode != 'inspect-schema' }}
+        run: |
+          if [ -d public ] && [ -f public/places/tr.json ]; then
+            python3 data-pipeline/src/sync_prayer_times.py --validate-dir public
+          else
+            echo "public/places/tr.json henüz üretilmedi (Secrets tanımlı değilse yayın atlanır)."
+          fi
+
+      - name: Upload GitHub Pages artifact (excludes quota ledger)
+        if: ${{ hashFiles('public/manifest.json') != '' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy_pages:
+    needs: build_and_validate
+    if: ${{ always() && needs.build_and_validate.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'inspect-schema') }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy static JSONs to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

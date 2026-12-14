@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://namaz-vakti.local/schemas/eid_times.schema.json",
+  "title": "Namaz Vakti Eid Prayer Times (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "source",
+    "cityId",
+    "year",
+    "generatedAtUtc",
+    "ramadanEidDate",
+    "ramadanEidTime",
+    "sacrificeEidDate",
+    "sacrificeEidTime"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "source": { "type": "string", "const": "diyanet_awqat_salah" },
+    "cityId": { "type": "integer", "minimum": 1 },
+    "year": { "type": "integer", "minimum": 2024, "maximum": 2100 },
+    "generatedAtUtc": { "type": "string", "format": "date-time" },
+    "ramadanEidDate": { "type": ["string", "null"] },
+    "ramadanEidTime": { "type": ["string", "null"] },
+    "sacrificeEidDate": { "type": ["string", "null"] },
+    "sacrificeEidTime": { "type": ["string", "null"] }
+  }
+}

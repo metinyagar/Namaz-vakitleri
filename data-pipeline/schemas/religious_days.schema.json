@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://namaz-vakti.local/schemas/religious_days.schema.json",
+  "title": "Namaz Vakti Religious Days (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "source",
+    "year",
+    "generatedAtUtc",
+    "days"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "source": { "type": "string", "const": "diyanet_awqat_salah" },
+    "year": { "type": "integer", "minimum": 2024, "maximum": 2100 },
+    "generatedAtUtc": { "type": "string", "format": "date-time" },
+    "days": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["date", "hijriDate", "name", "category"],
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "hijriDate": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "category": {
+            "type": "string",
+            "enum": ["kandil", "bayram", "ramazan", "diger"]
+          }
+        }
+      }
+    }
+  }
+}

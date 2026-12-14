@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://namaz-vakti.local/schemas/places.schema.json",
+  "title": "Namaz Vakti Turkey Places Hierarchy (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "source",
+    "countryId",
+    "countryName",
+    "generatedAtUtc",
+    "states"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "source": {
+      "type": "string",
+      "const": "diyanet_awqat_salah"
+    },
+    "countryId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "countryName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "generatedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "states": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stateId", "name", "cities"],
+        "properties": {
+          "stateId": { "type": "integer", "minimum": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "cities": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["cityId", "stateId", "name", "normalizedName"],
+              "properties": {
+                "cityId": { "type": "integer", "minimum": 1 },
+                "stateId": { "type": "integer", "minimum": 1 },
+                "name": { "type": "string", "minLength": 1 },
+                "normalizedName": { "type": "string", "minLength": 1 },
+                "latitude": { "type": ["number", "null"] },
+                "longitude": { "type": ["number", "null"] }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

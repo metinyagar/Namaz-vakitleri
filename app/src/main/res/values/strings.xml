@@ -1,0 +1,78 @@
+<resources>
+    <string name="app_name">Namaz Vakti</string>
+    <string name="nav_today">Vakitler</string>
+    <string name="nav_alarms">Alarmlar</string>
+    <string name="nav_guide">Rehber</string>
+    <string name="nav_calendar">Takvim</string>
+    <string name="nav_cities">Şehirler</string>
+
+    <string name="qibla_calibration_warning">Pusula kalibrasyonu gerekli — telefonunuzu havada 8 şeklinde hareket ettirin.</string>
+    <string name="qibla_no_sensor_message">Bu cihazda pusula sensörü bulunamadı. Kâbe yönünü aşağıdaki gerçek kuzey açısından takip edebilirsiniz.</string>
+    <string name="qibla_aligned_label">Kıble yönüne hizalandınız</string>
+    <string name="ilmihal_copyright_notice">Diyanet ve TDV ilmihalleri telif korumalıdır. Yazılı izin gelene kadar her başlık doğrudan resmî Diyanet PDF veya e-kitap kaynağını açar. İzinli JSON paketi yüklendiğinde çevrimdışı okuma otomatik açılır.</string>
+    <string name="ilmihal_import_pack_cta">İzinli Çevrimdışı Paket Yükle (JSON)</string>
+    <string name="ilmihal_search_placeholder">Başlık veya içerikte ara…</string>
+
+    <string name="widget_label">Namaz Vakti</string>
+    <string name="widget_description">Aktif şehrin sıradaki namaz vaktini, kalan süreyi ve günün vakitlerini gösterir.</string>
+    <string name="kaza_privacy_note">Kaza namazı kayıtlarınız yalnızca bu cihazda saklanır; hiçbir sunucuya gönderilmez.</string>
+
+    <string name="alarm_health_title">Alarm Sağlığı</string>
+    <string name="alarm_test_title">Güvenilirlik Testi</string>
+    <string name="alarm_test_desc">Kilitli ekranda sesi, kademeli artışı ve ertelemeyi gerçek AlarmManager ile test edin</string>
+    <string name="alarm_test_cta">1 dk Test</string>
+    <string name="alarm_friday_title">Cuma Namazı Hatırlatması</string>
+
+    <string name="estimated_warning_title">Çevrimdışı geçici vakit — Diyanet verisi bekleniyor</string>
+    <string name="estimated_warning_body">İnternet bağlantısı olmadığı için geçici çevrimdışı hesaplama gösteriliyor. Bağlantı sağlandığında net Diyanet vakitleri otomatik eşitlenip telefona kaydedilir.</string>
+
+    <string name="next_prayer_prefix">Sıradaki Vakit</string>
+    <string name="current_prayer_prefix">Şu Anki Vakit</string>
+    <string name="remaining_label">Kalan Süre</string>
+    <string name="source_diyanet_static">Kaynak: Diyanet Namaz Vakitleri (Telefonda Saklı)</string>
+    <string name="source_aladhan">Kaynak: AlAdhan API (method=13 · Tahmini)</string>
+    <string name="source_offline_adhan">Kaynak: Cihaz İçi Adhan Hesabı (Türkiye · Tahmini)</string>
+    <string name="last_updated_prefix">Son güncelleme:</string>
+    <string name="not_official_disclaimer">Resmî Diyanet İşleri Başkanlığı uygulaması değildir.</string>
+
+    <string name="calendar_imsakiye_title">Aylık Vakitler ve İmsakiye</string>
+    <string name="calendar_ramadan_badge">Ramazan İmsakiyesi</string>
+    <string name="calendar_eid_title">Bayram Namazı Saatleri</string>
+    <string name="calendar_eid_ramadan">Ramazan Bayramı</string>
+    <string name="calendar_eid_sacrifice">Kurban Bayramı</string>
+    <string name="calendar_eid_empty">Bayram namazı saatleri, cihaz içi Diyanet vakit paketi eklendiğinde burada görünür.</string>
+    <string name="calendar_religious_title">Dinî Günler ve Geceler</string>
+    <string name="calendar_religious_empty">Bu yılın dinî günleri cihaz içi veri paketi yüklendiğinde burada listelenir.</string>
+
+    <string name="cities_saved_title">Kayıtlı Şehirlerim</string>
+    <string name="cities_search_placeholder">İl veya ilçe ara (ör. İstanbul, Şanlıurfa)</string>
+    <string name="cities_gps_button">Konumla En Yakın Şehri Bul</string>
+    <string name="cities_gps_privacy_note">Konumunuz cihaz dışına çıkmaz; en yakın şehir yerel olarak eşleştirilir.</string>
+    <string name="cities_source_title">Cihaz İçi Depolama ve Aylık Eşitleme</string>
+    <string name="cities_storage_desc">Vakitler, kayıtlı şehirler, alarmlar ve kaza kayıtları yalnızca telefonunuzda tutulur ve internetsiz çalışır. Sistem verileri ayda bir (30 günde bir) otomatik eşitler.</string>
+    <string name="cities_sync_now">Şimdi Eşitle</string>
+    <string name="cities_aladhan_title">İsteğe Bağlı Çevrimiçi Yedek (AlAdhan)</string>
+    <string name="cities_aladhan_desc">Açıkken aylık eşitlemede seçili şehrin koordinatı api.aladhan.com (method=13) servisiyle kontrol edilir; kapalıyken her şey yalnız cihazda kalır.</string>
+    <string name="cities_appearance_title">Görünüm ve Tema</string>
+    <string name="theme_picker_title">Tema ve Renkler</string>
+    <string name="theme_mode_section_label">Görünüm Modu</string>
+    <string name="theme_palette_section_label">Renk Teması</string>
+    <string name="theme_system">Sistem</string>
+    <string name="theme_light">Açık</string>
+    <string name="theme_dark">Koyu</string>
+    <string name="large_font_title">Büyük Yazı Boyutu</string>
+    <string name="large_font_desc">Vakit saatlerini ve metinleri daha rahat okuma için büyütür</string>
+
+    <string name="aladhan_dialog_title">Çevrimiçi Yedek Vakit İzni</string>
+    <string name="aladhan_dialog_body">Yedek AlAdhan servisinden (api.aladhan.com, method=13) tahmini vakit almak için yalnızca seçili şehrin koordinatlarının gönderilmesini onaylıyor musunuz? Reddederseniz uygulama hiçbir veri göndermeden cihaz içinde çevrimdışı hesaplama yapacaktır.</string>
+    <string name="aladhan_dialog_allow">Onayla ve AlAdhan Kullan</string>
+    <string name="aladhan_dialog_deny">Reddet (Yalnız Çevrimdışı)</string>
+
+    <string name="cd_refresh">Vakitleri yenile</string>
+    <string name="cd_theme_picker">Tema ve renk seç</string>
+    <string name="cd_city_picker">Şehir seç</string>
+    <string name="cd_prev_month">Önceki ay</string>
+    <string name="cd_next_month">Sonraki ay</string>
+    <string name="cd_remove_city">Kayıtlı şehri kaldır</string>
+    <string name="cd_gps_find">Konumla en yakın şehri bul</string>
+</resources>
